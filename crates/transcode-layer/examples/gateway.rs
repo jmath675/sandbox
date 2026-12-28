@@ -21,7 +21,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .service(agent.clone());
 
     // Every RPC annotated with `google.api.http`, including ones added to the proto later.
-    let annotated = ServiceBuilder::new().layer(transcoder.layer()?).service(agent);
+    let annotated = ServiceBuilder::new()
+        .layer(transcoder.layer()?)
+        .service(agent);
 
     let app = Router::new()
         .route("/custom/{agent_id}", get_service(get_agent))
