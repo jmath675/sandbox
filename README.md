@@ -85,7 +85,8 @@ tonic's. No fork or patch is involved.
 | `typed-handler` | A |
 | `gateway-codegen`, `generated-gateway` | C |
 | `demo-proto`, `conformance` | Example proto, demo agent, shared contract tests, benchmark |
-| `secure-proxy` | mTLS wrapper for services in any language, see [docs/secure-networking.md](docs/secure-networking.md) |
+| `gateway-server` | Deployable gateway binary, see [docs/kubernetes.md](docs/kubernetes.md) |
+| `secure-proxy` | mTLS wrapper for services outside Kubernetes, see [docs/secure-networking.md](docs/secure-networking.md) |
 
 ```sh
 cargo test --workspace

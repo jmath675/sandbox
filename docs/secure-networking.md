@@ -121,5 +121,5 @@ Before production it would need:
   cut when a certificate expires or an identity is removed from the list.
 - Tests on Windows and macOS, and an outside security review.
 
-If you run Kubernetes, Istio ambient or Linkerd already provides this. The custom wrapper makes
+On Kubernetes, use Linkerd or Istio instead ([setup](kubernetes.md)). The custom wrapper makes
 sense for machines, desktops and edge devices that a mesh does not reach.

@@ -23,7 +23,7 @@ spec:
             backend: {service: {name: gateway, port: {name: http}}}
 ---
 # Everything in the namespace requires a mesh identity. This is the one exception: the load
-# balancer's subnets may reach the gateway's HTTP port.
+# balancer's subnets may reach the gateway's HTTP port. Meshed callers keep their access.
 apiVersion: policy.linkerd.io/v1beta3
 kind: Server
 metadata:
@@ -51,3 +51,19 @@ spec:
   networks: # one entry per public subnet
     - cidr: ${LB_SUBNET_CIDR_A}
     - cidr: ${LB_SUBNET_CIDR_B}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: gateway-from-mesh
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: gateway-http}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: any-mesh-identity}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: any-mesh-identity
+spec:
+  identities: ["*"]
