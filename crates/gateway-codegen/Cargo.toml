@@ -1,0 +1,15 @@
+[package]
+name = "gateway-codegen"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gateway-core.workspace = true
+heck = "0.5"
+# The router axum uses, so that bad or conflicting routes fail the build instead of panicking.
+matchit = "0.8"
+prost-reflect.workspace = true
+
+[dev-dependencies]
+protox.workspace = true

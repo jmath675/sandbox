@@ -1,0 +1,20 @@
+[package]
+name = "generated-gateway"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+demo-proto.workspace = true
+gateway-core.workspace = true
+tonic.workspace = true
+typed-handler.workspace = true
+
+[build-dependencies]
+demo-proto.workspace = true
+gateway-codegen = { path = "../gateway-codegen" }
+
+[dev-dependencies]
+tokio.workspace = true
+tower.workspace = true
