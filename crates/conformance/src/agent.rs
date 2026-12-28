@@ -121,7 +121,7 @@ impl AgentService for DemoAgent {
         &self,
         request: Request<RunTaskRequest>,
     ) -> Result<Response<RunTaskResponse>, Status> {
-        let seen_metadata = request
+        let mut seen_metadata: std::collections::HashMap<_, _> = request
             .metadata()
             .iter()
             .filter_map(|entry| match entry {
@@ -131,6 +131,10 @@ impl AgentService for DemoAgent {
                 KeyAndValueRef::Binary(..) => None,
             })
             .collect();
+        // Shows which replica answered when testing load balancing in Kubernetes.
+        if let Ok(pod) = std::env::var("POD_NAME") {
+            seen_metadata.insert("served-by".into(), pod);
+        }
         let request = request.into_inner();
         let mut task = request.inline_task.unwrap_or_default();
         task.task_id = request.task_id;

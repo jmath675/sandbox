@@ -77,12 +77,12 @@ impl GatewayOptions {
     ) -> Result<T, tonic::Status> {
         let expired = || tonic::Status::deadline_exceeded("upstream deadline exceeded");
         let Some(timeout) = self.timeout else {
-            return call.await;
+            return call.await.map_err(connection_lost_is_unavailable);
         };
         match tokio::time::timeout(timeout, call).await {
             // tonic's own channel timer reports expiry as CANCELLED, which would become a 499.
             Ok(Err(status)) if is_tonic_timeout(&status) => Err(expired()),
-            Ok(result) => result,
+            Ok(result) => result.map_err(connection_lost_is_unavailable),
             Err(_) => Err(expired()),
         }
     }
@@ -90,4 +90,15 @@ impl GatewayOptions {
 
 fn is_tonic_timeout(status: &tonic::Status) -> bool {
     status.code() == tonic::Code::Cancelled && status.message() == "Timeout expired"
+}
+
+/// tonic reports a dropped connection as UNKNOWN (HTTP 500) or CANCELLED (499). gRPC defines that case as
+/// UNAVAILABLE (HTTP 503), which tells clients and load balancers that it is transient.
+fn connection_lost_is_unavailable(status: tonic::Status) -> tonic::Status {
+    let source = std::error::Error::source(&status);
+    let transport = source.is_some_and(|error| error.is::<tonic::transport::Error>());
+    if transport && matches!(status.code(), tonic::Code::Unknown | tonic::Code::Cancelled) {
+        return tonic::Status::unavailable("connection to upstream lost");
+    }
+    status
 }

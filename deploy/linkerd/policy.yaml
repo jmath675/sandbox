@@ -1,0 +1,27 @@
+# Once a Server selects the port, nothing may connect unless an AuthorizationPolicy says so.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: agent-grpc
+spec:
+  podSelector:
+    matchLabels: {app: agent}
+  port: grpc
+  proxyProtocol: gRPC
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-callers
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: agent-grpc}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: gateway}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: gateway
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: gateway}

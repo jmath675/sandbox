@@ -1,0 +1,77 @@
+# Used by verify.sh, which fills in AGENT_POD_IP.
+apiVersion: v1
+kind: Namespace
+metadata: {name: outside}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: intruder, namespace: demo, labels: {purpose: mesh-test}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client
+  namespace: demo
+  labels: {purpose: mesh-test}
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - {name: curl, image: "curlimages/curl:8.17.0", command: [sleep, "3600"]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: outsider
+  namespace: outside
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - {name: curl, image: "curlimages/curl:8.17.0", command: [sleep, "3600"]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: intruder
+  namespace: demo
+  labels: {purpose: mesh-test, app: intruder}
+spec:
+  serviceAccountName: intruder
+  containers:
+    - name: gateway
+      image: gateway:dev
+      env: [{name: AGENT_URL, value: "http://agent:50051"}]
+      readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 1}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intruder
+  namespace: demo
+  labels: {purpose: mesh-test}
+spec:
+  selector: {app: intruder}
+  ports: [{name: http, port: 80, targetPort: 8080, appProtocol: http}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: intruder-direct
+  namespace: demo
+  labels: {purpose: mesh-test, app: intruder-direct}
+spec:
+  serviceAccountName: intruder
+  containers:
+    - name: gateway
+      image: gateway:dev
+      env: [{name: AGENT_URL, value: "http://AGENT_POD_IP:50051"}]
+      readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 1}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intruder-direct
+  namespace: demo
+  labels: {purpose: mesh-test}
+spec:
+  selector: {app: intruder-direct}
+  ports: [{name: http, port: 80, targetPort: 8080, appProtocol: http}]

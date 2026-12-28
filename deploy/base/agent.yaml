@@ -1,0 +1,62 @@
+# The service account is the workload's identity: both meshes put it in the mTLS certificate.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: agent}
+  template:
+    metadata:
+      labels: {app: agent}
+    spec:
+      serviceAccountName: agent
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: agent:dev
+          env:
+            - {name: LISTEN, value: "0.0.0.0:50051"}
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          ports:
+            - {name: grpc, containerPort: 50051}
+          readinessProbe:
+            grpc: {port: 50051}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent
+spec:
+  selector: {app: agent}
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+      appProtocol: kubernetes.io/h2c # tells the mesh this is HTTP/2, so it can balance per request
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: agent
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: agent}

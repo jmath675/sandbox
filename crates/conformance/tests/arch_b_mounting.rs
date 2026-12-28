@@ -224,3 +224,19 @@ async fn overlapping_templates_route_by_verb() {
     let (_, body) = send(app, "GET", "/shelves/1/books/2:read", "").await;
     assert_eq!(body, json!(["/t.S/Named"]));
 }
+
+#[tokio::test]
+async fn dropped_upstream_connection_is_503() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { while listener.accept().await.is_ok() {} });
+    let channel = tonic::transport::Endpoint::from_shared(url)
+        .unwrap()
+        .connect_lazy();
+    let app = Router::new().fallback_service(transcoder().layer().unwrap().layer(channel));
+    let (status, body) = send(app, "GET", "/v1/agents/a1", "").await;
+    assert_eq!(
+        (status, &body["status"]),
+        (StatusCode::SERVICE_UNAVAILABLE, &json!("UNAVAILABLE"))
+    );
+}

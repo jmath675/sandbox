@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: demo
+resources: [../base, policy.yaml]
+patches:
+  - target: {kind: Namespace, name: demo}
+    patch: |
+      - op: add
+        path: /metadata/annotations
+        value:
+          linkerd.io/inject: enabled
+          # Pods refuse any client without a mesh identity. Kubelet probes stay allowed.
+          config.linkerd.io/default-inbound-policy: all-authenticated
