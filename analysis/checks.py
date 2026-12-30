@@ -135,6 +135,9 @@ def provenance(meta, now=None):
           f"{len(files)} published files differ from, or are not in, commit {g['commit'][:12]}", ", ".join((code or files)[:6]))
     if meta.get("vendor_error"):
         F("vendor-failed", "low", "Dependencies could not be resolved", meta["vendor_error"][-300:])
+    py = meta.get("python_packages", {})
+    if py.get("installed"):
+        F("python-packages", "info", "Scripts import Python packages without the skill pinning them. Tested with the newest: " + ", ".join(py["installed"][:20]))
     for f, body in meta.get("removed_config", {}).items():
         risky = re.search(r"(runner|rustc-wrapper|rustc|linker|credential-provider|credential-process|replace-with|path)\s*=", body)
         F("cargo-config", "low" if risky else "info",

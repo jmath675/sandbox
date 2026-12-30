@@ -1,5 +1,6 @@
 """Runs in the tools container: the only step with network access, and it
 never executes anything it downloads. Usage: fetch.py KIND SPEC [SUBPATH]"""
+import ast
 import hashlib
 import io
 import json
@@ -12,6 +13,7 @@ import tarfile
 import tomllib
 import urllib.error
 import urllib.request
+from importlib.metadata import distributions
 from pathlib import Path
 
 sys.path.insert(0, "/lab")
@@ -182,6 +184,49 @@ def vendor(meta):
     (OUT / "vendor-config.toml").write_text(p.stdout.replace('"/out/vendor"', '"/work/vendor"'))
 
 
+# Import names that differ from the package's name on PyPI.
+PYPI = {"PIL": "pillow", "yaml": "pyyaml", "cv2": "opencv-python-headless", "bs4": "beautifulsoup4", "docx": "python-docx",
+        "pptx": "python-pptx", "dotenv": "python-dotenv", "sklearn": "scikit-learn", "dateutil": "python-dateutil",
+        "fitz": "pymupdf", "jwt": "pyjwt", "git": "gitpython", "google": None}
+
+
+def third_party_imports():
+    """Top-level modules the scripts import that are neither in the standard
+    library nor part of the skill. Parses the code, never runs it."""
+    own = {p.stem for p in SRC.rglob("*.py")} | {p.name for p in SRC.rglob("*") if p.is_dir()}
+    names = set()
+    for p in SRC.rglob("*.py"):
+        try:
+            nodes = list(ast.walk(ast.parse(p.read_text(errors="replace"))))
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+        for n in nodes:
+            if isinstance(n, ast.Import):
+                names |= {a.name.split(".")[0] for a in n.names}
+            elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
+                names.add(n.module.split(".")[0])
+    return sorted(names - own - set(sys.stdlib_module_names))
+
+
+def python_packages(meta):
+    """Supply what a skill's scripts import, so they run past their first
+    lines. Wheels only: unpacking one runs no code, unlike a source package."""
+    wanted = {m: PYPI.get(m, m) for m in third_party_imports()}
+    dest, failed = OUT / "pydeps", {}
+    for module, package in wanted.items():
+        if not package or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", package):
+            failed[module] = "no known package"
+            continue
+        p = subprocess.run([sys.executable, "-I", "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-cache-dir",
+                            "--no-compile", "--only-binary=:all:", "--upgrade", "--target", str(dest), package],
+                           capture_output=True, text=True, timeout=300, cwd="/tmp")
+        if p.returncode:
+            failed[module] = p.stderr.strip()[-300:]
+    found = distributions(path=[str(dest)]) if dest.exists() else []
+    meta["python_packages"] = {"requested": wanted, "failed": failed,
+                               "installed": sorted(f"{d.metadata['Name']}=={d.version}" for d in found)}
+
+
 def main():
     kind, spec, subpath = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")
     meta = {"kind": kind, "spec": spec}
@@ -195,6 +240,8 @@ def main():
         meta["tree_sha256"] = tree_hash(Path("/in") if Path("/in").exists() else SRC)
     neutralise(meta)
     vendor(meta)
+    if kind == "skill":
+        python_packages(meta)
     VENDOR.mkdir(exist_ok=True)
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1))
 

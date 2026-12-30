@@ -180,7 +180,12 @@ def cargo_deny(t):
 
 def osv(t):
     extra = [(t.work / "scan-lock", "/lock", "ro")] if t.cargo_dir is not None else []
-    p = container(["osv-scanner", "scan", "source", "--format=json", "--offline-vulnerabilities", "--no-resolve", "-r", "/t/src", *(["/lock"] if extra else [])],
+    if (packages := t.meta.get("python_packages", {}).get("installed")):
+        d = t.work / "scan-python"
+        d.mkdir(exist_ok=True)
+        (d / "requirements.txt").write_text("\n".join(packages) + "\n")
+        extra.append((d, "/python", "ro"))
+    p = container(["osv-scanner", "scan", "source", "--format=json", "--offline-vulnerabilities", "--no-resolve", "-r", "/t/src", *(inside for _, inside, _ in extra)],
                   [*_mounts(t), *extra], check=False, env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": "/db/osv"})
     if "Error running" in p.stderr:
         raise LabError(f"osv-scanner: {p.stderr.strip()[-300:]}")
@@ -244,7 +249,7 @@ def plan(t):
     scanners = [gitleaks, semgrep]
     if t.cargo_dir is not None:
         scanners += [cargo_audit, cargo_deny]
-    if t.kind != "skill" or any(t.src.rglob("*lock*")) or any(t.src.rglob("requirements*.txt")):
+    if t.kind != "skill" or t.meta["python_packages"]["installed"] or any(t.src.rglob("*lock*")) or any(t.src.rglob("requirements*.txt")):
         scanners.append(osv)
     # A published crate's workflows never run for the people who depend on it.
     if t.kind != "crate" and (any(t.src.glob(".github/workflows/*.y*ml")) or any(t.src.rglob("action.y*ml"))):

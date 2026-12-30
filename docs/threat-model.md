@@ -31,8 +31,9 @@ build fails), the verdict is at least REVIEW, never NO FINDINGS.
 - **Lab detection.** gVisor and the sinkhole can be recognised, and code can then stay quiet.
 - **Untouched code paths.** Only build scripts, macros, tests, examples, `--help` and a skill's scripts run.
   A malicious function that nothing calls is seen only by static checks.
-- **Skill scripts with dependencies.** Python or Node packages a skill needs are not installed, so such scripts
-  stop at the import. The report says so and the verdict is REVIEW. Scripts also run without arguments.
+- **Skill scripts with dependencies.** Python packages that a skill's scripts import are supplied from PyPI, by
+  guessing the package from the import name. Node packages are not, nor are Python ones without a prebuilt wheel. If a
+  script stops at a missing import, the report says so and the verdict is REVIEW. Scripts run without arguments.
 - **Skill behaviour.** We never give a skill to a live agent. Instructions worded to avoid our patterns pass,
   so read SKILL.md yourself.
 - **Payloads.** Programs with built-in certificate roots show us the server name but not the content. A

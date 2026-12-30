@@ -57,7 +57,7 @@ def container(args, mounts=(), network=False, env=None, timeout=300, check=True,
             cmd += ["--network=host", "-e", "HTTPS_PROXY"]
         if os.environ.get("AUDIT_EXTRA_CA"):
             cmd += ["-v", f"{os.environ['AUDIT_EXTRA_CA']}:/ca.crt:ro"]
-            cmd += [x for k in ("SSL_CERT_FILE", "CARGO_HTTP_CAINFO", "GIT_SSL_CAINFO") for x in ("-e", f"{k}=/ca.crt")]
+            cmd += [x for k in ("SSL_CERT_FILE", "PIP_CERT", "CARGO_HTTP_CAINFO", "GIT_SSL_CAINFO") for x in ("-e", f"{k}=/ca.crt")]
     else:
         cmd += ["--network=none"]
     for host, inside, mode in mounts:
@@ -93,7 +93,7 @@ def fetch(kind, spec, subpath="", command=None):
 
     archive = work / "target.tar"
     with tarfile.open(archive, "w") as t:
-        for top in ("src", "vendor"):
+        for top in filter(lambda d: (work / d).exists(), ("src", "vendor", "pydeps")):
             for p in [work / top, *sorted((work / top).rglob("*"))]:
                 t.add(p, arcname=str(p.relative_to(work)), recursive=False, filter=clean)
     digest = sha256_file(archive)

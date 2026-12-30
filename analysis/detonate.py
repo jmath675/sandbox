@@ -48,7 +48,7 @@ def _tar_text(files):
 
 def environment(canaries, ci):
     env = {
-        "HOME": "/work/home", "USER": "dev", "TMPDIR": "/tmp", "LANG": "C.UTF-8",
+        "PYTHONPATH": "/work/pydeps", "PYTHONDONTWRITEBYTECODE": "1", "HOME": "/work/home", "USER": "dev", "TMPDIR": "/tmp", "LANG": "C.UTF-8",
         "PATH": "/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin",
         "RUSTUP_HOME": "/usr/local/rustup", "CARGO_HOME": "/work/cargo", "CARGO_TARGET_DIR": "/work/target",
         "CARGO_TERM_COLOR": "never", "RUSTUP_AUTO_INSTALL": "0", "MIRI_SYSROOT": "/opt/miri-sysroot",
