@@ -6,7 +6,8 @@ Method: the `ponytail-audit` checklist from
 
 ## Status, 30 December 2026
 
-Fixed in commit `c1394ef`: 1 to 13 and 15. **Open: 14**, the prototypes, which the owner has not decided on.
+Fixed in commit `c1394ef`: 1 to 13 and 15. For 14, the owner decided to keep the prototypes: this is a
+sandbox, and work on `secure-proxy` will continue.
 The findings below describe the code before the fixes.
 
 | Finding | How the fix was checked |
