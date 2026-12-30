@@ -73,7 +73,11 @@ done; true
 INTERPRETERS = {".sh": "bash", ".bash": "bash", ".py": "python3", ".js": "node", ".mjs": "node", ".cjs": "node"}
 
 
-def cargo_phases(ci):
+def has_unsafe(src):
+    return any(re.search(r"\bunsafe\b", p.read_text(errors="replace")) for p in src.rglob("*.rs") if p.is_file() and not p.is_symlink())
+
+
+def cargo_phases(ci, miri):
     phases = [
         # name, command, timeout, is this "build"?, must it succeed for full coverage?
         ("build", ["cargo", "build", "--workspace"], 600, True, True),
@@ -86,9 +90,12 @@ def cargo_phases(ci):
     if not ci:
         phases += [
             ("clippy", ["cargo", "clippy", "--workspace", "--message-format=json", "-q"], 600, True, False),
+        ]
+    if miri and not ci:  # it looks for misuse of `unsafe`, so skip it where there is none
+        phases += [
             ("miri", ["sh", "-c", "MIRIFLAGS=-Zmiri-disable-isolation CARGO_TARGET_DIR=/work/miri cargo +$(basename "
                       "$(ls -d /usr/local/rustup/toolchains/nightly-* | head -1)) miri test --workspace --no-fail-fast"],
-             300, False, False),
+             120, False, False),
         ]
     return phases
 
@@ -99,7 +106,7 @@ def phases_for(target, ci):
     if target.kind == "skill":
         return [(f"script {s}", [INTERPRETERS[ext], s], 30, False, False) for s, ext in target.scripts]
     if target.cargo_dir is not None:
-        return cargo_phases(ci)
+        return cargo_phases(ci, has_unsafe(target.src))
     return []
 
 
@@ -134,7 +141,7 @@ def _variant(s, target, canaries, ci, outdir):
             rec["log"] = f"{label}-{name.replace(' ', '-').replace('/', '_')}.log"
             (outdir / rec["log"]).write_text(log)
             result["phases"].append(rec)
-            if rec["exit"] in (None, 124, 137):
+            if rec["exit"] in (None, 124, 137) and name != "miri":
                 result["errors"].append(f"{label}: phase '{name}' timed out or was killed")
             elif rec["exit"] and required:
                 result["errors"].append(f"{label}: phase '{name}' failed (exit {rec['exit']}), so later behaviour was not fully observed")

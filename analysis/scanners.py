@@ -206,11 +206,19 @@ def osv(t):
                                vuln.get("summary") or ids[0], ", ".join(ids[1:4]), used if n["ecosystem"] == "crates.io" else None)
 
 
+def places(where):
+    return ", ".join(where[:3]) + (f" and {len(where) - 3} more places" if len(where) > 3 else "")
+
+
 def gitleaks(t):
     p = container(["sh", "-c", "gitleaks dir /t/src --no-banner --redact --exit-code 0 -l error -f json -r /tmp/r && cat /tmp/r"], _mounts(t), check=False)
+    groups = {}
     for x in _json(p, (0,), "gitleaks"):
-        yield Finding("gitleaks", x["RuleID"], "low", f"Looks like a committed secret: {x['Description']}",
-                      f"{x['File'].removeprefix('/t/src/')}:{x['StartLine']}")
+        groups.setdefault((x["RuleID"], x["Description"]), []).append(f"{x['File'].removeprefix('/t/src/')}:{x['StartLine']}")
+    for (rule, desc), where in groups.items():
+        # Someone else's leaked key, or test data. No danger to a crate's users.
+        yield Finding("gitleaks", rule, "info" if t.kind == "crate" else "low", f"Looks like a committed secret ({len(where)}): {desc}",
+                      places(where))
 
 
 def semgrep(t):
@@ -241,8 +249,7 @@ def zizmor(t):
         groups.setdefault((x["ident"], level, x["desc"]), []).append(
             f"{path.removeprefix('/t/src/')}:{loc['concrete']['location']['start_point']['row'] + 1}")
     for (ident, level, desc), where in groups.items():
-        more = f" and {len(where) - 3} more places" if len(where) > 3 else ""
-        yield Finding("zizmor", ident, level, f"GitHub workflow: {desc}", ", ".join(where[:3]) + more)
+        yield Finding("zizmor", ident, level, f"GitHub workflow: {desc}", places(where))
 
 
 def plan(t):

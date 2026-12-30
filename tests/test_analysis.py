@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from analysis import checks, network, scanners, skills  # noqa: E402
+from analysis import checks, network, report, scanners, skills  # noqa: E402
 from analysis.findings import Finding, verdict  # noqa: E402
 
 SECRET = "q7Zr2LmX9vTbN4sKd8WcHy3PfGj6RaEu"
@@ -118,6 +118,20 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(verdict([f("low")], []), "REVIEW")
         self.assertEqual(verdict([f("high")], []), "FAIL")
         self.assertEqual(verdict([f("medium", True)], ["x"]), "FAIL")
+
+
+class Requests(unittest.TestCase):
+    def test_grouped_by_site_and_phase(self):
+        def a(detail, phase="test", build=False, blocked=False):
+            return dict(detail=detail, phase=phase, build=build, blocked=blocked, proto="tcp", dst="192.0.2.1", port=9)
+        got = list(report.network_findings([{"attempts": [
+            a("DNS A a.evil.test"), a("DNS A b.evil.test"), a("HTTP POST c.evil.test/x"), a("HTTP GET evil.test/", "build", True),
+            a("fixed address", blocked=True), a("")]}]))
+        self.assertEqual([(f.where, f.level, f.fail) for f in got],
+                         [("test", "medium", False), ("build", "high", True), ("test", "medium", False), ("test", "medium", False)])
+        self.assertIn("evil.test (3): HTTP POST c.evil.test/x; DNS A", got[0].title)
+        self.assertIn("192.0.2.1:9", got[2].title)
+        self.assertIn("an unnamed host", got[3].title)
 
 
 class SkillLock(unittest.TestCase):

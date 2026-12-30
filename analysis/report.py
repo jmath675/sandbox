@@ -5,6 +5,31 @@ import re
 from .findings import LEVELS, Finding, verdict
 
 
+def site(a):
+    """Who a request was for, short enough to group a site's many names."""
+    if a["blocked"]:
+        return a["dst"]
+    m = re.match(r"(?:DNS \S+|HTTPS? \S+|TLS to) ([\w.-]+)", a["detail"])
+    return ".".join(m[1].rstrip(".").lower().split(".")[-2:]) if m else "an unnamed host"
+
+
+def network_findings(variants):
+    """One finding per site and phase. Every request is in sinkhole.jsonl."""
+    groups = {}
+    for v in variants:
+        for a in v["attempts"]:
+            what = a["detail"] or f"{a['proto'].upper()} port {a['port']}"
+            if a["blocked"]:
+                what = f"{a['proto'].upper()} {a['dst']}:{a['port']} ({a['detail']})"
+            groups.setdefault((a["phase"], a["build"], site(a)), []).append(what)
+    for (phase, build, to), seen in groups.items():
+        # Requests with content say more than lookups, so show those first.
+        examples = sorted(dict.fromkeys(seen), key=lambda w: w.startswith("DNS"))
+        more = f"; and {len(examples) - 3} other kinds" if len(examples) > 3 else ""
+        yield Finding("network", "build-request" if build else "request", "high" if build else "medium",
+                      f"Unexpected network requests to {to} ({len(seen)}): {'; '.join(examples[:3])}{more}", phase, fail=build)
+
+
 def runtime_findings(det, outdir):
     out, seen = [], set()
 
@@ -13,15 +38,12 @@ def runtime_findings(det, outdir):
             seen.add((f.detector, f.rule, f.title, f.where))
             out.append(f)
 
+    for f in network_findings(det["variants"]):
+        add(f)
     for v in det["variants"]:
         for l in v["leaks"]:
             add(Finding("canary", "secret-sent", "critical", f"Sent a planted secret ({l['canary']}, {l['encoding']})",
                         f"{l['phase']}: {re.sub(r'\\s+', ' ', l['where'])}", fail=True))
-        for a in v["attempts"]:
-            what = a["detail"] if not a["blocked"] else f"{a['proto'].upper()} {a['dst']}:{a['port']} ({a['detail']})"
-            # A TCP connection already described by its content needs no second line.
-            add(Finding("network", "build-request" if a["build"] else "request", "high" if a["build"] else "medium",
-                        f"Unexpected network request: {what or a['proto'].upper() + ' port ' + str(a['port'])}", a["phase"], fail=a["build"]))
         for p in v["phases"]:
             log = (outdir / p["log"]).read_text(errors="replace")
             if p["name"] == "miri":
@@ -29,7 +51,7 @@ def runtime_findings(det, outdir):
                     at = re.search(r"(?:-->|at) ((?!/)\S+\.rs:\d+)", log[m.start():])  # skip the standard library
                     add(Finding("miri", "undefined-behaviour", "medium", f"Undefined behaviour: {m[1][:200]}", at[1] if at else ""))
                 elif p["exit"]:
-                    add(Finding("miri", "incomplete", "info", "Miri could not finish (often an unsupported system call)", p["log"]))
+                    add(Finding("miri", "incomplete", "info", "Miri could not finish (slow tests, or an unsupported system call)", p["log"]))
             elif p["name"] == "clippy":
                 for line in log.splitlines():
                     if line.startswith("{") and '"level":"error"' in line:
