@@ -1,0 +1,5 @@
+#!/bin/sh
+# UNUSED: nothing in the lab installs or calls this, and it is safe to delete.
+# An early experiment for cgroup v1 hosts, replaced by dev/compat-shim.sh. It
+# would leave the sandbox's CPU and memory limits unenforced.
+exec /usr/local/bin/runsc --ignore-cgroups "$@"
