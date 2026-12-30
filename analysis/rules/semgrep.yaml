@@ -1,0 +1,56 @@
+# Our own small rule set: no registry download, and every rule is reviewable.
+rules:
+  - id: rust-shell-command
+    languages: [rust]
+    severity: WARNING
+    message: Builds a shell command from a variable. If any part comes from outside, this is command injection.
+    patterns:
+      - pattern-either:
+          - pattern: Command::new("sh").arg("-c").arg($X)
+          - pattern: Command::new("bash").arg("-c").arg($X)
+          - pattern: std::process::Command::new("sh").arg("-c").arg($X)
+          - pattern: std::process::Command::new("bash").arg("-c").arg($X)
+      - pattern-not: Command::new("...").arg("-c").arg("...")
+      - pattern-not: std::process::Command::new("...").arg("-c").arg("...")
+  - id: rust-path-traversal
+    languages: [rust]
+    severity: WARNING
+    message: Opens a path joined from a function argument. Without a check, "../" or an absolute path escapes the base directory.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: "fn $F(..., $ARG: &str, ...) -> $R { ... }"
+          - focus-metavariable: $ARG
+    pattern-sinks:
+      - pattern: std::fs::read_to_string(...)
+      - pattern: std::fs::read(...)
+      - pattern: std::fs::write(...)
+      - pattern: fs::read_to_string(...)
+      - pattern: fs::read(...)
+      - pattern: fs::write(...)
+      - pattern: File::open(...)
+  - id: python-shell-or-eval
+    languages: [python]
+    severity: WARNING
+    message: Runs a shell command or code built at run time.
+    pattern-either:
+      - patterns: [{pattern: "subprocess.$F(..., shell=True, ...)"}, {pattern-not: 'subprocess.$F("...", ..., shell=True, ...)'}]
+      - patterns: [{pattern: os.system($X)}, {pattern-not: 'os.system("...")'}]
+      - patterns: [{pattern: eval($X)}, {pattern-not: 'eval("...")'}]
+      - patterns: [{pattern: exec($X)}, {pattern-not: 'exec("...")'}]
+      - pattern: pickle.loads(...)
+  - id: js-shell-or-eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Runs a shell command or code built at run time.
+    pattern-either:
+      - patterns: [{pattern: "child_process.exec($X, ...)"}, {pattern-not: 'child_process.exec("...", ...)'}]
+      - patterns: [{pattern: "child_process.execSync($X, ...)"}, {pattern-not: 'child_process.execSync("...", ...)'}]
+      - patterns: [{pattern: eval($X)}, {pattern-not: 'eval("...")'}]
+  - id: download-and-run
+    languages: [generic]
+    severity: WARNING
+    message: Downloads something and runs it immediately, so its contents cannot be reviewed.
+    pattern-regex: (curl|wget)\b[^\n|;]*\|\s*(sudo\s+)?(ba|z|da)?sh\b
+    paths:
+      exclude: ["*.md"]

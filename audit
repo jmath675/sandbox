@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 12):
+    sys.exit("audit needs Python 3.12 or newer")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analysis.cli import main  # noqa: E402
+
+sys.exit(main())
