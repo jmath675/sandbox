@@ -3,7 +3,7 @@
 | Question | File |
 |---|---|
 | Which architecture, benchmarks, behaviour, crate layout | `README.md` |
-| Open problems and test gaps, numbered | `docs/audit.md` |
+| Audit findings, what was fixed, what is open | `docs/audit.md` |
 | Linkerd, Istio, AWS setup, live test results | `docs/kubernetes.md` |
 | How AWS, Google and Azure do service-to-service calls | `docs/cloud-native.md` |
 | mTLS, PKI, DLL packaging, gRPC wire format | `docs/secure-networking.md` |
@@ -16,6 +16,6 @@ when asked or when they become wrong.
 
 # Checks
 
-- `cargo test --workspace` (126 tests)
-- `deploy/test/verify.sh` needs a cluster; read finding 4 in `docs/audit.md` first
+- `cargo test --workspace` (140 tests; `.github/workflows/test.yml` runs them on every push)
+- `deploy/test/verify.sh` needs a cluster. It creates and deletes the namespace `mesh-test-outside`
 - Test strength: `cargo mutants -p gateway-core -p transcode-layer --test-package conformance --test-package transcode-layer --test-package gateway-core`

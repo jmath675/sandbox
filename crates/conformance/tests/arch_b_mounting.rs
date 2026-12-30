@@ -100,8 +100,8 @@ async fn native_grpc_is_opt_in() {
         let app = Router::new().fallback_service(layer.layer(channel().await));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let (status, _) = send(app.clone(), "GET", "/v1/agents/a1", "").await;
-        assert_eq!(status, StatusCode::OK, "JSON works either way");
+        let (_, body) = send(app.clone(), "GET", "/v1/agents/a1", "").await;
+        assert_eq!(body["agentId"], "a1", "JSON works either way");
         tokio::spawn(async move { axum::serve(listener, app).await });
 
         let mut client = AgentServiceClient::connect(url).await.unwrap();

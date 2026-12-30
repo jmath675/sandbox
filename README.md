@@ -33,7 +33,7 @@ one inside more tower middleware.
 | Needs serde on messages (`pbjson`) | Yes | No | Yes |
 | Mistakes are found | At compile time | At startup | At build time |
 | Paths such as `/{id}:run` or `/{name=a/*}` | No | Yes | Build error |
-| Contract tests passed | 30/30 | 30/30 | 30/30 |
+| Contract tests passed | 33/33 | 33/33 | 33/33 |
 
 Performance, from `cargo run --release -p conformance --example bench` (median of 3 rounds, 4 cores
 shared with the agent, gateway called in-process, so compare rows rather than absolute values):

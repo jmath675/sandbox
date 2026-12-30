@@ -2,7 +2,29 @@
 
 Method: the `ponytail-audit` checklist from
 [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) (commit `c018488`), applied to commit
-`b470f99`. No code was changed. Every finding was reproduced unless it says otherwise.
+`b470f99`. Every finding was reproduced unless it says otherwise.
+
+## Status, 30 December 2026
+
+Fixed in commit `c1394ef`: 1 to 13 and 15. **Open: 14**, the prototypes, which the owner has not decided on.
+The findings below describe the code before the fixes.
+
+| Finding | How the fix was checked |
+|---|---|
+| 1 | 256 clients with the worst 249 KB body: peak 142 MB, all 200. Bodies over the limit: 413 at 7 MB |
+| 2 | Added to both ignore files |
+| 3, 9 | Live cluster: another PKI folder is refused; an issuer with 10 days left is renewed under the same root |
+| 4, 8 | Live cluster: 5 of 5 checks pass, and an unrelated namespace `outside` survives. Not run on AWS |
+| 5 | A stalled upload gets 408 after 10 seconds |
+| 6, 7, 12 | New tests, 140 in total. The gateway's tests now catch 118 of 135 deliberate bugs (87%, was 79%) |
+| 10 | Rolling restarts at about 80 requests/s: 0 of 2,226 failed, against 9 timeouts without the pause |
+| 11 | `.github/workflows/test.yml` |
+
+`deploy/linkerd/install.sh` also ran from start to finish for the first time, on Kubernetes 1.36 without the
+high-availability option.
+
+Unexplained: one overloaded test round (about 15,000 connections in 26 seconds) returned 57 responses with
+status 403 from a namespace without a mesh, on a cluster that also ran Linkerd. Three later rounds did not.
 
 **What this repo does:** it puts an HTTP/JSON API in front of a gRPC agent, and deploys both to Kubernetes
 behind a service mesh. Load assumed: a public endpoint with many clients at once.
