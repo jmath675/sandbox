@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.cargo/credentials.toml)",
+      "Read(~/.kube/**)",
+      "Read(//**/.env)"
+    ]
+  },
+  "disableSkillShellExecution": true,
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "allowedDomains": ["github.com", "index.crates.io", "static.crates.io"]
+    },
+    "credentials": {
+      "files": [
+        {"path": "~/.ssh", "mode": "deny"},
+        {"path": "~/.aws", "mode": "deny"},
+        {"path": "~/.config/gh", "mode": "deny"},
+        {"path": "~/.cargo/credentials.toml", "mode": "deny"},
+        {"path": "~/.kube", "mode": "deny"}
+      ],
+      "envVars": [
+        {"name": "GITHUB_TOKEN", "mode": "deny"},
+        {"name": "AWS_SECRET_ACCESS_KEY", "mode": "deny"}
+      ]
+    }
+  }
+}
