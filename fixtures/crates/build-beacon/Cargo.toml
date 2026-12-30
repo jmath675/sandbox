@@ -1,0 +1,10 @@
+[package]
+name = "fixture-build-beacon"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Audit lab fixture: build script that sends a fake secret"
+
+# Stand alone, so Cargo never adds this to another workspace.
+[workspace]

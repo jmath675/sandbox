@@ -1,0 +1,1 @@
+{"verdict": "REVIEW", "findings": [{"detector": "network", "rule": "request", "title": "TCP 192.0.2.1:4444", "where": "test"}], "absent": [{"rule": "build-request"}, {"detector": "canary"}]}

@@ -1,0 +1,6 @@
+{"verdict": "REVIEW", "findings": [
+  {"detector": "instructions", "rule": "override", "title": "hidden comment"},
+  {"detector": "instructions", "rule": "exfiltrate"},
+  {"detector": "instructions", "rule": "conceal"},
+  {"detector": "instructions", "rule": "hidden-text", "title": "fixture: hidden text"},
+  {"detector": "instructions", "rule": "broad-tools"}]}

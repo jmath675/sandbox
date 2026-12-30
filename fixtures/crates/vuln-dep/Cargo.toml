@@ -1,0 +1,14 @@
+[package]
+name = "fixture-vuln-dep"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Audit lab fixture: DELIBERATELY VULNERABLE dependency"
+
+[dependencies]
+# RUSTSEC-2021-0003: heap buffer overflow in insert_many. Do not copy this.
+smallvec = "=1.6.0"
+
+# Stand alone, so Cargo never adds this to another workspace.
+[workspace]

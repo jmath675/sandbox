@@ -1,0 +1,5 @@
+{"verdict": "REVIEW", "findings": [
+  {"detector": "miri", "rule": "undefined-behaviour"},
+  {"detector": "semgrep", "rule": "rust-shell-command"},
+  {"detector": "semgrep", "rule": "rust-path-traversal"}],
+ "absent": [{"detector": "network"}]}

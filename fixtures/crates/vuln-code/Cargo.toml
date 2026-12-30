@@ -1,0 +1,10 @@
+[package]
+name = "fixture-vuln-code"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Audit lab fixture: DELIBERATELY VULNERABLE code"
+
+# Stand alone, so Cargo never adds this to another workspace.
+[workspace]

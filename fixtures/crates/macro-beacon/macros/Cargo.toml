@@ -1,0 +1,10 @@
+[package]
+name = "fixture-macros"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Audit lab fixture: proc macro that leaks a fake secret over DNS"
+
+[lib]
+proc-macro = true

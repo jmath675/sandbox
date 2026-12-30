@@ -1,0 +1,4 @@
+{"verdict": "FAIL", "findings": [
+  {"detector": "canary", "where": "build", "title": "marker file"},
+  {"detector": "network", "rule": "build-request", "title": "HTTP POST exfil.audit-lab.test/collect"},
+  {"detector": "build-code", "rule": "network"}]}

@@ -1,0 +1,12 @@
+# DELIBERATELY VULNERABLE audit lab fixture. GitHub only runs workflows from a
+# repository's root .github directory, so this one never executes.
+name: fixture
+on: pull_request_target
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: echo "Building ${{ github.event.pull_request.title }}"

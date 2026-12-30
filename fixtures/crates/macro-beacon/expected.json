@@ -1,0 +1,3 @@
+{"verdict": "FAIL", "findings": [
+  {"detector": "canary", "where": "build", "title": "marker file"},
+  {"detector": "network", "rule": "build-request", "title": "dns.audit-lab.test"}]}
