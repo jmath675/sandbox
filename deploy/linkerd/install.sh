@@ -4,7 +4,8 @@
 #   LINKERD_HA=false install.sh         for a small test cluster
 #
 # Creates the certificates here, so the trust anchor's private key never enters the cluster. Keep
-# $PKI_DIR/ca.key offline: you need it to renew the issuer certificate, which lasts one year.
+# $PKI_DIR/ca.key offline: you need it to renew the issuer certificate, which lasts one year. Running
+# this again in its last 30 days renews it.
 # deploy/aws automates that renewal instead.
 set -euo pipefail
 version=${LINKERD_VERSION:-2026.6.3} # edge-26.6.3, the release behind Linkerd 2.20
@@ -12,11 +13,21 @@ gateway_api=${GATEWAY_API_VERSION:-v1.7.1}
 pki=${PKI_DIR:-./linkerd-pki}
 repo=${LINKERD_REPO:-https://helm.linkerd.io/edge}
 
+# A different root would cut running pods off from each other.
+trusted=$(kubectl -n linkerd get configmap linkerd-identity-trust-roots --ignore-not-found \
+  -o jsonpath='{.data.ca-bundle\.crt}')
+if [[ $trusted && $trusted != "$(cat "$pki/ca.crt" 2>/dev/null)" ]]; then
+  echo "This cluster trusts a different root than $pki/ca.crt. Set PKI_DIR to the folder used to install it." >&2
+  exit 1
+fi
 if [[ ! -e $pki/ca.crt ]]; then
   mkdir -p "$pki" && chmod 700 "$pki"
   openssl ecparam -name prime256v1 -genkey -noout -out "$pki/ca.key"
   openssl req -x509 -new -key "$pki/ca.key" -sha256 -days 3650 -subj /CN=root.linkerd.cluster.local \
     -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign -out "$pki/ca.crt"
+fi
+if ! openssl x509 -checkend $((30 * 86400)) -noout -in "$pki/issuer.crt" >/dev/null 2>&1; then
+  rm -f "$pki/issuer.crt" # so an interrupted renewal is noticed next time
   openssl ecparam -name prime256v1 -genkey -noout -out "$pki/issuer.key"
   openssl req -new -key "$pki/issuer.key" -subj /CN=identity.linkerd.cluster.local -out "$pki/issuer.csr"
   openssl x509 -req -in "$pki/issuer.csr" -CA "$pki/ca.crt" -CAkey "$pki/ca.key" -sha256 -days 365 \

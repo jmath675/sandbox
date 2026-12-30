@@ -442,7 +442,6 @@ dependencies = [
  "http",
  "http-body-util",
  "prost-reflect",
- "serde",
  "serde_json",
  "tokio",
  "tonic",

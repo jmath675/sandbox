@@ -2,25 +2,33 @@ use axum::body::Body;
 use bytes::Bytes;
 use http::{HeaderMap, header};
 
-use crate::Rejection;
+use crate::{GatewayOptions, Rejection};
 
 /// Maximum depth of dotted query parameters (`a.b.c`). Recursive messages would otherwise let a
 /// long URL build a tree deep enough to overflow the stack.
 pub const MAX_FIELD_DEPTH: usize = 32;
 
-/// Reads a JSON request body, enforcing the size limit and content type. An empty body is
-/// returned as-is.
+/// Reads a JSON request body, enforcing the size limit, timeout and content type. An empty
+/// body is returned as-is.
 pub async fn read_json_body(
     headers: &HeaderMap,
     body: Body,
-    limit: usize,
+    options: &GatewayOptions,
 ) -> Result<Bytes, Rejection> {
+    let limit = options.max_body_bytes;
     let declared = headers.get(header::CONTENT_LENGTH);
     let declared = declared.and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
     if declared.is_some_and(|length| length > limit) {
         return Err(Rejection::BodyTooLarge);
     }
-    let bytes = axum::body::to_bytes(body, limit).await.map_err(|error| {
+    let read = axum::body::to_bytes(body, limit);
+    let read = match options.timeout {
+        Some(timeout) => tokio::time::timeout(timeout, read)
+            .await
+            .map_err(|_| Rejection::BodyTimeout)?,
+        None => read.await,
+    };
+    let bytes = read.map_err(|error| {
         let source = std::error::Error::source(&error);
         if source.is_some_and(|s| s.is::<http_body_util::LengthLimitError>()) {
             Rejection::BodyTooLarge

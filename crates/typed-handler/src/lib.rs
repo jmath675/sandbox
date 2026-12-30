@@ -196,7 +196,7 @@ async fn read_request<Req: DeserializeOwned>(
     });
     let bytes = match rule {
         BodyRule::None => Default::default(),
-        _ => read_json_body(&parts.headers, body, options.max_body_bytes).await?,
+        _ => read_json_body(&parts.headers, body, options).await?,
     };
     let path = match RawPathParams::from_request_parts(parts, &()).await {
         Ok(path) => Some(path),

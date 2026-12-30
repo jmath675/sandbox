@@ -1,7 +1,7 @@
-# Used by verify.sh, which fills in AGENT_POD_IP.
+# Used by verify.sh, which fills in AGENT_POD_IP and GATEWAY_IMAGE.
 apiVersion: v1
 kind: Namespace
-metadata: {name: outside}
+metadata: {name: mesh-test-outside}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -22,7 +22,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: outsider
-  namespace: outside
+  namespace: mesh-test-outside
 spec:
   terminationGracePeriodSeconds: 1
   containers:
@@ -38,7 +38,7 @@ spec:
   serviceAccountName: intruder
   containers:
     - name: gateway
-      image: gateway:dev
+      image: GATEWAY_IMAGE
       env: [{name: AGENT_URL, value: "http://agent:50051"}]
       readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 1}
 ---
@@ -62,7 +62,7 @@ spec:
   serviceAccountName: intruder
   containers:
     - name: gateway
-      image: gateway:dev
+      image: GATEWAY_IMAGE
       env: [{name: AGENT_URL, value: "http://AGENT_POD_IP:50051"}]
       readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 1}
 ---

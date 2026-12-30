@@ -8,9 +8,9 @@ use std::{
     fmt::{self, Write},
 };
 
-use gateway_core::rules::{BodyRule, HttpRule, http_rules};
+use gateway_core::rules::{BodyRule, HttpRule, http_rules, is_path_field};
 use heck::{ToSnakeCase, ToUpperCamelCase};
-use prost_reflect::{DescriptorPool, Kind, MessageDescriptor, MethodDescriptor, ServiceDescriptor};
+use prost_reflect::{DescriptorPool, MessageDescriptor, MethodDescriptor, ServiceDescriptor};
 
 /// Why generation failed. The message names the offending service or RPC.
 pub struct Error(String);
@@ -132,7 +132,7 @@ fn routes(
             let path = axum_path(&rule.template, &input)
                 .map_err(|why| fail(format!("path {:?}: {why}", rule.template)))?;
             if let BodyRule::Field(field) = &rule.body
-                && !has_field(&input, field, false)
+                && input.get_field_by_name(field).is_none()
             {
                 return Err(fail(format!("`body` names unknown field {field:?}")));
             }
@@ -173,8 +173,8 @@ fn axum_path(template: &str, input: &MessageDescriptor) -> Result<String, String
                 "**" if after.is_empty() => "*",
                 _ => return Err(format!("axum cannot express the pattern `{{{variable}}}`")),
             };
-            if !has_field(input, field, true) {
-                return Err(format!("unknown request field {field:?}"));
+            if !is_path_field(input, field) {
+                return Err(format!("{field:?} is not a single-value request field"));
             }
             if !variables.insert(field) {
                 return Err(format!("field {field:?} is bound twice"));
@@ -199,18 +199,6 @@ fn axum_path(template: &str, input: &MessageDescriptor) -> Result<String, String
             Some(next) => rest = next,
             None => return Ok(path),
         }
-    }
-}
-
-/// Whether `field` names a field of `message`; `nested` also allows `a.b` paths.
-fn has_field(message: &MessageDescriptor, field: &str, nested: bool) -> bool {
-    match field.split_once('.') {
-        None => message.get_field_by_name(field).is_some(),
-        Some((head, tail)) if nested => match message.get_field_by_name(head).map(|f| f.kind()) {
-            Some(Kind::Message(inner)) => has_field(&inner, tail, true),
-            _ => false,
-        },
-        Some(_) => false,
     }
 }
 

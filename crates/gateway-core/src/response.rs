@@ -9,6 +9,7 @@ use tonic::{Code, Status};
 pub enum Rejection {
     BadRequest(String),
     BodyTooLarge,
+    BodyTimeout,
     UnsupportedMediaType,
 }
 
@@ -24,6 +25,11 @@ impl Rejection {
                 StatusCode::PAYLOAD_TOO_LARGE,
                 Code::ResourceExhausted,
                 "request body too large".into(),
+            ),
+            Self::BodyTimeout => (
+                StatusCode::REQUEST_TIMEOUT,
+                Code::DeadlineExceeded,
+                "timed out reading the request body".into(),
             ),
             Self::UnsupportedMediaType => (
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,

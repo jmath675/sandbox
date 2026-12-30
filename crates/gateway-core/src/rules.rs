@@ -1,6 +1,8 @@
 //! Reads `google.api.http` options out of a descriptor pool.
 use http::Method;
-use prost_reflect::{DescriptorPool, DynamicMessage, MethodDescriptor, Value};
+use prost_reflect::{
+    DescriptorPool, DynamicMessage, Kind, MessageDescriptor, MethodDescriptor, Value,
+};
 
 /// Which part of the request message the HTTP body fills.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +33,26 @@ pub struct HttpRule {
     pub body: BodyRule,
     /// When set, only this response field is returned.
     pub response_body: Option<String>,
+}
+
+/// Whether a path variable can fill `path` (`a` or `a.b`): one scalar, or a well-known type such as
+/// `Timestamp`, which has a text form.
+pub fn is_path_field(message: &MessageDescriptor, path: &str) -> bool {
+    let (name, rest) = match path.split_once('.') {
+        Some((name, rest)) => (name, Some(rest)),
+        None => (path, None),
+    };
+    let field = message
+        .get_field_by_name(name)
+        .or_else(|| message.get_field_by_json_name(name));
+    let Some(field) = field.filter(|f| !f.is_list() && !f.is_map()) else {
+        return false;
+    };
+    match (field.kind(), rest) {
+        (Kind::Message(inner), Some(rest)) => is_path_field(&inner, rest),
+        (Kind::Message(inner), None) => inner.package_name() == "google.protobuf",
+        (_, rest) => rest.is_none(),
+    }
 }
 
 /// All bindings of a method (`additional_bindings` included). Empty if it is not annotated.

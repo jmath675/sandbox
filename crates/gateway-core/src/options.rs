@@ -6,7 +6,8 @@ use tonic::metadata::MetadataMap;
 /// Behaviour common to every endpoint behind a gateway.
 #[derive(Clone, Debug)]
 pub struct GatewayOptions {
-    /// Time allowed for a unary call, or for a streaming call to start responding.
+    /// Time allowed for a unary call, or for a streaming call to start responding. Reading the
+    /// request body gets the same time again.
     pub timeout: Option<Duration>,
     pub max_body_bytes: usize,
     /// HTTP request headers copied into gRPC metadata. This is an allowlist because agents often

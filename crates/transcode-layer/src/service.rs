@@ -10,15 +10,15 @@ use axum::{
     extract::{FromRequestParts, RawPathParams},
 };
 use gateway_core::{
-    Rejection, StreamFormat, json_response, read_json_body, rules::BodyRule, status_response,
-    stream_response,
+    GatewayOptions, Rejection, StreamFormat, json_response, read_json_body, rules::BodyRule,
+    status_response, stream_response,
 };
 use http::{HeaderMap, Method, Request, Response, StatusCode, header, request::Parts};
-use prost_reflect::{DynamicMessage, Value};
+use prost_reflect::{DynamicMessage, SerializeOptions, Value};
 use tonic::{Status, body::Body as GrpcBody, client::Grpc};
 use tower::{BoxError, Service, ServiceExt};
 
-use crate::{Config, Endpoint, Routing, Shared, codec::DynamicCodec, fields};
+use crate::{Endpoint, Routing, Shared, codec::DynamicCodec, fields};
 
 /// The service produced by [`TranscodeLayer`](crate::TranscodeLayer).
 #[derive(Clone, Debug)]
@@ -80,14 +80,14 @@ impl Shared {
             Err(response) => return response,
         };
         let message = match endpoint
-            .read_request(&self.config, &parts, params, body)
+            .read_request(&self.options, &parts, params, body)
             .await
         {
             Ok(message) => message,
             Err(rejection) => return rejection.into_response(),
         };
         match endpoint
-            .call(&self.config, inner, message, &parts.headers)
+            .call(&self.options, inner, message, &parts.headers)
             .await
         {
             Ok(response) => response,
@@ -152,7 +152,7 @@ impl Shared {
 impl Endpoint {
     async fn read_request(
         &self,
-        config: &Config,
+        options: &GatewayOptions,
         parts: &Parts,
         params: Vec<(String, String)>,
         body: Body,
@@ -164,7 +164,7 @@ impl Endpoint {
         let rule = self.body.as_ref().unwrap_or(&by_verb);
         let body = match rule {
             BodyRule::None => Default::default(),
-            _ => read_json_body(&parts.headers, body, config.options.max_body_bytes).await?,
+            _ => read_json_body(&parts.headers, body, options).await?,
         };
         let mut message = fields::from_body(self.rpc.input(), rule, &body)?;
         let query = parts.uri.query().unwrap_or_default();
@@ -184,7 +184,7 @@ impl Endpoint {
     /// What a generated tonic client method does, with the types looked up instead of hard-coded.
     async fn call<S, B>(
         &self,
-        config: &Config,
+        options: &GatewayOptions,
         inner: S,
         message: DynamicMessage,
         headers: &HeaderMap,
@@ -197,12 +197,12 @@ impl Endpoint {
         B::Error: Into<BoxError>,
     {
         let streaming = self.rpc.is_server_streaming();
-        let request = config.options.grpc_request(message, headers, streaming);
+        let request = options.grpc_request(message, headers, streaming);
         let codec = DynamicCodec {
             response: self.rpc.output(),
         };
         let path = self.path.clone();
-        let mut grpc = Grpc::new(inner).max_decoding_message_size(config.max_message_bytes);
+        let mut grpc = Grpc::new(inner);
 
         if streaming {
             let call = async {
@@ -211,10 +211,9 @@ impl Endpoint {
                     .map_err(|e| Status::from_error(e.into()))?;
                 grpc.server_streaming(request, path, codec).await
             };
-            let stream = config.options.with_deadline(call).await?.into_inner();
+            let stream = options.with_deadline(call).await?.into_inner();
             let field = self.response_body.clone();
-            let json = config.json.clone();
-            let encode = move |message: &DynamicMessage| to_json(message, field.as_ref(), &json);
+            let encode = move |message: &DynamicMessage| to_json(message, field.as_ref());
             return Ok(stream_response(
                 StreamFormat::negotiate(headers),
                 stream,
@@ -227,11 +226,10 @@ impl Endpoint {
                 .map_err(|e| Status::from_error(e.into()))?;
             grpc.unary(request, path, codec).await
         };
-        let message = config.options.with_deadline(call).await?.into_inner();
+        let message = options.with_deadline(call).await?.into_inner();
         Ok(json_response(to_json(
             &message,
             self.response_body.as_ref(),
-            &config.json,
         )?))
     }
 }
@@ -239,21 +237,16 @@ impl Endpoint {
 fn to_json(
     message: &DynamicMessage,
     field: Option<&prost_reflect::FieldDescriptor>,
-    options: &prost_reflect::SerializeOptions,
 ) -> Result<Vec<u8>, Status> {
     let failed = |e: serde_json::Error| Status::internal(format!("cannot encode response: {e}"));
-    let mut out = Vec::with_capacity(256);
     let Some(field) = field else {
-        message
-            .serialize_with_options(&mut serde_json::Serializer::new(&mut out), options)
-            .map_err(failed)?;
-        return Ok(out);
+        return serde_json::to_vec(message).map_err(failed);
     };
     if let Value::Message(inner) = &*message.get_field(field) {
-        return to_json(inner, None, options);
+        return to_json(inner, None);
     }
     // Scalars and lists have no standalone serializer, so encode the message and pick the field.
-    let options = options.clone().skip_default_fields(false);
+    let options = SerializeOptions::new().skip_default_fields(false);
     let mut whole = message
         .serialize_with_options(serde_json::value::Serializer, &options)
         .map_err(failed)?;

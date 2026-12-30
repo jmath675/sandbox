@@ -50,6 +50,9 @@ macro_rules! conformance_suite {
             wrong_type,
             bad_enum_query,
             body_too_large,
+            content_length_is_accepted,
+            stalled_body,
+            get_ignores_the_body,
             wrong_content_type,
             grpc_not_found,
             grpc_unavailable,
@@ -302,6 +305,29 @@ pub async fn body_too_large(app: Router) {
     let body = json!({ "title": "x".repeat(2 * 1024 * 1024) });
     let reply = post_json(app, "/v1/agents/a1/tasks", body).await;
     assert_error_any_message(&reply, 413, 8, "RESOURCE_EXHAUSTED");
+}
+
+/// Real clients send this header; requests built in a test do not.
+pub async fn content_length_is_accepted(app: Router) {
+    let body = r#"{"message":"hi"}"#;
+    let length = body.len().to_string();
+    let headers = [("content-type", JSON), ("content-length", &length)];
+    let uri = "/demo.v1.AgentService/Ping";
+    let reply = send(app, request(Method::POST, uri, &headers, body.into())).await;
+    assert_ok(&reply, json!({ "message": "hi" }));
+}
+
+pub async fn stalled_body(app: Router) {
+    let body = Body::from_stream(futures_util::stream::pending::<Result<&[u8], std::io::Error>>());
+    let reply = post(app, "/v1/agents/a1/tasks", JSON, body).await;
+    assert_error_any_message(&reply, 408, 4, "DEADLINE_EXCEEDED");
+}
+
+pub async fn get_ignores_the_body(app: Router) {
+    let headers = [("content-type", JSON)];
+    let body = r#"{"view":"VIEW_FULL"}"#.into();
+    let reply = send(app, request(Method::GET, "/v1/agents/a1", &headers, body)).await;
+    assert_agent(&reply, agent_json("a1", "VIEW_UNSPECIFIED"));
 }
 
 pub async fn wrong_content_type(app: Router) {

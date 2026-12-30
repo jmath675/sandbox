@@ -112,8 +112,9 @@ fn inexpressible_paths() {
         ("/v1/a?x=1", "cannot express the segment"),
         ("/v1/{a", "unclosed"),
         ("v1", "must start with"),
-        ("/v1/{nope}", "unknown request field"),
-        ("/v1/{a.id}", "unknown request field"),
+        ("/v1/{nope}", "not a single-value"),
+        ("/v1/{a.id}", "not a single-value"),
+        ("/v1/{inner}", "not a single-value"),
         ("/v1/{a}/{a}", "bound twice"),
     ] {
         rejects(&[rpc("Bad", &format!("get: \"{path}\""))], expected);

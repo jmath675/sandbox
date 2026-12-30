@@ -165,7 +165,7 @@ locals {
         ]
       })
     }
-    # Upstream policy, see README for its source.
+    # Copied from https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/main/docs/install/iam_policy.json
     aws-load-balancer-controller = {
       namespace = "kube-system"
       policy    = file("${path.module}/load-balancer-controller-policy.json")

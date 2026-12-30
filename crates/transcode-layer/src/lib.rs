@@ -25,10 +25,10 @@ mod template;
 use std::{fmt, sync::Arc};
 
 pub use gateway_core::GatewayOptions;
-use gateway_core::rules::{BodyRule, HttpRule, http_rules};
+use gateway_core::rules::{BodyRule, HttpRule, http_rules, is_path_field};
 use http::Method;
 use http::uri::PathAndQuery;
-use prost_reflect::{DescriptorPool, FieldDescriptor, MethodDescriptor, SerializeOptions};
+use prost_reflect::{DescriptorPool, FieldDescriptor, MethodDescriptor};
 use template::Template;
 use tower::Layer;
 
@@ -50,16 +50,9 @@ impl std::error::Error for BuildError {}
 #[derive(Clone, Debug)]
 pub struct Transcoder {
     pool: DescriptorPool,
-    config: Config,
+    options: GatewayOptions,
     map_unannotated: bool,
     native_grpc: bool,
-}
-
-#[derive(Clone, Debug)]
-struct Config {
-    options: GatewayOptions,
-    json: SerializeOptions,
-    max_message_bytes: usize,
 }
 
 impl Transcoder {
@@ -67,33 +60,16 @@ impl Transcoder {
     pub fn new(file_descriptor_set: &[u8]) -> Result<Self, BuildError> {
         let pool = DescriptorPool::decode(file_descriptor_set)
             .map_err(|e| BuildError(format!("invalid file descriptor set: {e}")))?;
-        let config = Config {
-            options: GatewayOptions::default(),
-            json: SerializeOptions::new(),
-            max_message_bytes: 4 * 1024 * 1024,
-        };
         Ok(Self {
             pool,
-            config,
+            options: GatewayOptions::default(),
             map_unannotated: false,
             native_grpc: false,
         })
     }
 
     pub fn options(mut self, options: GatewayOptions) -> Self {
-        self.config.options = options;
-        self
-    }
-
-    /// Include fields holding their default value in responses. Off by default, as in proto3 JSON.
-    pub fn emit_default_fields(mut self, emit: bool) -> Self {
-        self.config.json = self.config.json.skip_default_fields(!emit);
-        self
-    }
-
-    /// Largest message accepted from the agent. Defaults to tonic's 4 MiB.
-    pub fn max_message_bytes(mut self, limit: usize) -> Self {
-        self.config.max_message_bytes = limit;
+        self.options = options;
         self
     }
 
@@ -137,7 +113,23 @@ impl Transcoder {
                 let template = Template::parse(&rule.template)
                     .map_err(|e| BuildError(format!("{}: {e}", method.full_name())))?;
                 for path in template.fields() {
-                    check_path(&method, path)?;
+                    if !is_path_field(&method.input(), path) {
+                        return Err(BuildError(format!(
+                            "{}: path variable {path:?} is not a single-value field",
+                            method.full_name()
+                        )));
+                    }
+                }
+                let same =
+                    |r: &&Route| r.method == rule.method && r.template.priority(&template).is_eq();
+                if let Some(other) = routes.iter().find(same) {
+                    return Err(BuildError(format!(
+                        "{}: {} {} is already bound to {}",
+                        method.full_name(),
+                        rule.method,
+                        rule.template,
+                        other.endpoint.rpc.full_name()
+                    )));
                 }
                 routes.push(Route {
                     method: rule.method,
@@ -163,6 +155,9 @@ impl Transcoder {
     ///
     /// Axum path parameters fill the fields with the same name. `GET` and `DELETE` take the
     /// remaining fields from the query string, other verbs from the body.
+    ///
+    /// The layer cannot see the axum path, so a parameter that is not a field of the request is
+    /// only reported when called, as a 400.
     pub fn method(&self, name: &str) -> Result<TranscodeLayer, BuildError> {
         self.method_with(name, None)
     }
@@ -192,7 +187,7 @@ impl Transcoder {
     fn build(&self, routing: Routing) -> TranscodeLayer {
         TranscodeLayer {
             shared: Arc::new(Shared {
-                config: self.config.clone(),
+                options: self.options.clone(),
                 routing,
             }),
         }
@@ -201,7 +196,7 @@ impl Transcoder {
 
 #[derive(Debug)]
 struct Shared {
-    config: Config,
+    options: GatewayOptions,
     routing: Routing,
 }
 
@@ -269,23 +264,6 @@ impl Endpoint {
 
 fn rpc_path(rpc: &MethodDescriptor) -> String {
     format!("/{}/{}", rpc.parent_service().full_name(), rpc.name())
-}
-
-fn check_path(rpc: &MethodDescriptor, path: &str) -> Result<(), BuildError> {
-    let mut message = Some(rpc.input());
-    for segment in path.split('.') {
-        let field = message
-            .as_ref()
-            .and_then(|m| fields::lookup(m, segment))
-            .ok_or_else(|| {
-                BuildError(format!(
-                    "{}: path variable {path:?} is not a field",
-                    rpc.full_name()
-                ))
-            })?;
-        message = field.kind().as_message().cloned();
-    }
-    Ok(())
 }
 
 /// See the [crate docs](crate). Created by [`Transcoder`].
