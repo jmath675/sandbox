@@ -1,0 +1,38 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: audit-lab
+networking:
+  ipFamily: ipv4
+  apiServerAddress: 127.0.0.1
+nodes:
+  - role: control-plane
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]
+      runtime_type = "io.containerd.runsc.v1"
+      [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc.options]
+        TypeUrl = "io.containerd.runsc.v1.options"
+        ConfigPath = "/etc/containerd/runsc.toml"
+kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        - {name: profiling, value: "false"}
+        - {name: service-account-extend-token-expiration, value: "false"}
+        - {name: audit-policy-file, value: /etc/kubernetes/audit/policy.yaml}
+        - {name: audit-log-path, value: /var/log/kubernetes/audit.log}
+        - {name: audit-log-maxage, value: "30"}
+        - {name: audit-log-maxbackup, value: "10"}
+        - {name: audit-log-maxsize, value: "100"}
+      extraVolumes:
+        - {name: audit-policy, hostPath: /etc/kubernetes/audit, mountPath: /etc/kubernetes/audit, readOnly: true, pathType: Directory}
+        - {name: audit-log, hostPath: /var/log/kubernetes, mountPath: /var/log/kubernetes, pathType: DirectoryOrCreate}
+    controllerManager:
+      extraArgs: [{name: profiling, value: "false"}]
+    scheduler:
+      extraArgs: [{name: profiling, value: "false"}]
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
+    podPidsLimit: 1024

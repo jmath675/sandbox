@@ -1,0 +1,9 @@
+# Who did what, without request bodies (which can contain secrets).
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  - level: None
+    verbs: [get, list, watch]
+    resources: [{group: coordination.k8s.io}]
+  - level: Metadata

@@ -1,0 +1,6 @@
+{
+  "kube-bench": {
+    "1.1.12": "kind's node has no etcd user. etcd data belongs to root, on a single-user, throwaway node.",
+    "1.2.5": "kind's kubelet serves a self-signed certificate, so there is no CA to check it against. API server and kubelet share one host, so there is no network in between."
+  }
+}

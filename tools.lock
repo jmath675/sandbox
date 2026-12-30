@@ -1,0 +1,19 @@
+# Every external binary and base image, pinned. Binaries: name sha256 url
+# To upgrade: change the version, verify the publisher's checksum, update the hash.
+bin kind aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+bin kubectl 6129359f4e1f3848a5572ccb0b26cf28b8ca08cef38c95a765b2f64a2c961a2f https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubectl
+bin gvisor.tar.bz2 b5bd0807826324586e85176de56cecbcd19ef8504fa406f063336c91921c191e https://storage.googleapis.com/gvisor/releases/release/20261214.0/x86_64/gvisor.tar.bz2
+# cargo-audit publishes no checksum file: this hash is trust-on-first-use.
+bin cargo-audit.tgz 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811 https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.23.0/cargo-audit-x86_64-unknown-linux-musl-v0.23.0.tgz
+bin cargo-deny.tgz f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+bin osv-scanner 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+bin gitleaks.tgz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+bin kube-bench.tgz 6cdba6e4a191beca209270b4ff8d4f49405a865532b648f29c3b97ab110567ff https://github.com/aquasecurity/kube-bench/releases/download/v0.17.0/kube-bench_0.17.0_linux_amd64.tar.gz
+bin kubescape.tgz d7bb9a8faf4f943835c31573f015b0c03386fc038107a53bece9cc4750ddb401 https://github.com/kubescape/kubescape/releases/download/v3.0.48/kubescape_3.0.48_linux_amd64.tar.gz
+image NODE_IMAGE kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+image GO_IMAGE golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
+image RUST_IMAGE rust:1.100-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f
+image PYTHON_IMAGE python:3.13-trixie@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+image NODEJS_IMAGE node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+# The NSA policy's upstream tag can move; if so this stops with a mismatch and needs a reviewed bump.
+bin nsa.json d5f079fb766304b264a5749499f1a3a466ab88bca7730dd72b48c3bd9a931432 https://github.com/kubescape/regolibrary/releases/download/v2/nsa

@@ -1,0 +1,7 @@
+# Options for the runsc containerd shim.
+[runsc_config]
+  platform = "systrap"
+  # gVisor's own network stack: untrusted code never touches the node's.
+  network = "sandbox"
+  # Raw sockets stay off (the default, stated because we rely on it).
+  net-raw = "false"
