@@ -4,6 +4,7 @@ import gzip
 import struct
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -92,6 +93,14 @@ class Static(unittest.TestCase):
         for name, like in (("serde", None), ("serdee", "serde"), ("tokoi", "tokio"), ("serde-json", "serde_json"),
                            ("rustdecimal", None), ("my-own-crate", None)):
             self.assertEqual(checks.lookalike(name), like, name)
+
+    def test_audited_crate_is_scanned_itself(self):
+        lock = '[[package]]\nname = "dep"\nversion = "1.0.0"\nsource = "x"\n\n[[package]]\nname = "smallvec"\nversion = "1.6.0"\ndependencies = [\n "dep",\n]\n'
+        pkg = tomllib.loads(scanners.as_dependency(lock, "smallvec", "1.6.0", "ab"))["package"][1]
+        self.assertTrue(pkg["source"].startswith("registry+"))
+        self.assertEqual((pkg["checksum"], pkg["dependencies"]), ("ab", ["dep"]))
+        with self.assertRaises(scanners.LabError):
+            scanners.as_dependency(lock, "other", "1.0.0", "ab")
 
     def test_cvss(self):
         for vector, score in (("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", 9.8), ("CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H", 6.2),

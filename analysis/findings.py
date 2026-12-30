@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass
 LEVELS = ["info", "low", "medium", "high", "critical"]
 
 
-@dataclass
+@dataclass(frozen=True)
 class Finding:
     """`fail` marks evidence strong enough to fail the target by itself.
     `info` findings are context and never change the verdict."""

@@ -26,7 +26,7 @@ def runtime_findings(det, outdir):
             log = (outdir / p["log"]).read_text(errors="replace")
             if p["name"] == "miri":
                 if (m := re.search(r"error: Undefined Behavior: (.*)", log)):
-                    at = re.search(r"--> (\S+)", log[m.start():])
+                    at = re.search(r"(?:-->|at) ((?!/)\S+\.rs:\d+)", log[m.start():])  # skip the standard library
                     add(Finding("miri", "undefined-behaviour", "medium", f"Undefined behaviour: {m[1][:200]}", at[1] if at else ""))
                 elif p["exit"]:
                     add(Finding("miri", "incomplete", "info", "Miri could not finish (often an unsupported system call)", p["log"]))
@@ -41,7 +41,7 @@ def runtime_findings(det, outdir):
                             sp = m["spans"][0] if m["spans"] else {}
                             add(Finding("clippy", m["code"]["code"], "low", m["message"][:200], f"{sp.get('file_name', '')}:{sp.get('line_start', '')}"))
             elif p["exit"] and not p["build"]:
-                add(Finding("run", "non-zero-exit", "info", f"'{p['name']}' exited with {p['exit']} (common when offline)", p["log"]))
+                add(Finding("run", "non-zero-exit", "info", f"'{p['name']}' exited with {p['exit']} (common without arguments or a network)", p["log"]))
     return out
 
 

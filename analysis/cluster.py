@@ -119,6 +119,8 @@ def down():
     for tag in IMG.values():
         run(["docker", "image", "rm", tag], check=False)
     KUBECONFIG.unlink(missing_ok=True)
+    if (DL / "kind").exists() and not _kind("get", "clusters").stdout.split():
+        run(["docker", "network", "rm", "kind"], check=False)  # kind makes it again when needed
 
 
 # --- pods -------------------------------------------------------------------

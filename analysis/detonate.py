@@ -1,6 +1,7 @@
 """Run a target inside the sandbox and record what it tried to do."""
 import io
 import json
+import re
 import secrets
 import shlex
 import string
@@ -102,6 +103,8 @@ def phases_for(target, ci):
     return []
 
 
+MISSING = re.compile(r"ModuleNotFoundError: No module named '([^']+)'|Cannot find (?:module|package) '([^']+)'|: ([\w.-]+): command not found")
+
 # --- running it -------------------------------------------------------------
 
 
@@ -135,6 +138,8 @@ def _variant(s, target, canaries, ci, outdir):
                 result["errors"].append(f"{label}: phase '{name}' timed out or was killed")
             elif rec["exit"] and required:
                 result["errors"].append(f"{label}: phase '{name}' failed (exit {rec['exit']}), so later behaviour was not fully observed")
+            elif rec["exit"] and (m := MISSING.search(log)):
+                result["errors"].append(f"'{name}' stopped because {m[1] or m[2] or m[3]} is not installed in the sandbox, so its behaviour was not observed")
             if box.exec("true", check=False).returncode:
                 result["errors"].append(f"{label}: the sandbox died during '{name}'")
                 break
@@ -211,4 +216,5 @@ def detonate(target, outdir):
         for r in out["variants"]:
             analyse(r, events, canaries, s.sink_ip, outdir)
             out["errors"] += r.pop("errors")
+    out["errors"] = list(dict.fromkeys(out["errors"]))
     return out

@@ -90,31 +90,82 @@ def _mounts(t):
     return [(t.src, "/t/src", "ro"), (t.vendor, "/t/vendor", "ro"), (DB, "/db", "ro"), (ROOT / "analysis/rules", "/rules", "ro")]
 
 
+def as_dependency(lock, name, version, checksum):
+    """A crate's own lock file lists it without a source, as local code, and
+    scanners skip local code. Mark it as coming from crates.io, which it did,
+    so that its own advisories are reported and not only its dependencies'."""
+    entry = f'name = "{name}"\nversion = "{version}"\n'
+    if lock.count(entry) != 1:
+        raise LabError(f"{name} {version} is not in its own Cargo.lock exactly once")
+    return lock.replace(entry, f'{entry}source = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "{checksum}"\n')
+
+
+def scan_lock(t):
+    """Directory holding the Cargo.lock that advisory scanners should read."""
+    d = t.work / "scan-lock"
+    if not d.exists():
+        lock = (t.src / t.cargo_dir / "Cargo.lock").read_text()
+        if t.meta.get("checksum"):
+            lock = as_dependency(lock, t.meta["name"], t.meta["version"], t.meta["checksum"])
+        d.mkdir()
+        (d / "Cargo.lock").write_text(lock)
+    return d
+
+
+def shipped(t):
+    """(name, version) of what users of this crate actually build, or None for
+    a repo, where everything counts. `cargo tree` only reads manifests."""
+    if t.kind != "crate":
+        return None
+    p = container(["sh", "-c", CARGO_HOME + "exec cargo tree --offline --prefix none --format '{p}' -e normal,build --target all "
+                   '--all-features --workspace --manifest-path "$1"', "sh", manifest_path(t)], cargo_mounts(t), check=False, env={"CARGO_HOME": "/tmp/cargo"})
+    if p.returncode:
+        raise LabError(f"cargo tree failed: {p.stderr.strip()[-300:]}")
+    return {(f[0], f[1].removeprefix("v")) for f in (l.split() for l in p.stdout.splitlines()) if len(f) > 1}
+
+
+def advisory(detector, rule, level, name, version, title, where, used):
+    if used is not None and (name, version) not in used:
+        level, title = "info", f"{title} (used only by this crate's own tests, so not by its users)"
+    return Finding(detector, rule, level, f"{name} {version}: {title}", where)
+
+
 def cargo_audit(t):
-    lockfile = "/".join(filter(None, ["/t/src", t.cargo_dir, "Cargo.lock"]))
-    j = _json(container(["cargo-audit", "audit", "--json", "--no-fetch", "--stale", "--db", "/db/advisory-db", "-f", lockfile],
-                        _mounts(t), check=False), (0, 1), "cargo-audit")
+    used = shipped(t)
+    j = _json(container(["cargo-audit", "audit", "--json", "--no-fetch", "--stale", "--db", "/db/advisory-db", "-f", "/lock/Cargo.lock"],
+                        [*_mounts(t), (t.work / "scan-lock", "/lock", "ro")], check=False), (0, 1), "cargo-audit")
     if j["database"]["advisory-count"] < 500:
         raise LabError("cargo-audit loaded an incomplete advisory database")
     for v in j["vulnerabilities"]["list"]:
         a, p = v["advisory"], v["package"]
         fix = ", ".join(v["versions"]["patched"]) or "none"
         level = level_for(cvss3(a["cvss"]) if a.get("cvss") else None)
-        yield Finding("cargo-audit", a["id"], level, f"{p['name']} {p['version']}: {a['title']} (fixed in {fix})", a.get("url") or "")
+        yield advisory("cargo-audit", a["id"], level, p["name"], p["version"], f"{a['title']} (fixed in {fix})", a.get("url") or "", used)
     for kind, items in j.get("warnings", {}).items():
         for w in items:
             a = w.get("advisory") or {}
-            yield Finding("cargo-audit", a.get("id", kind), "low", f"{w['package']['name']} {w['package']['version']} is {kind}: {a.get('title', '')}")
+            p = w["package"]
+            yield advisory("cargo-audit", a.get("id", kind), "low", p["name"], p["version"], f"{kind}: {a.get('title', '')}", a.get("url") or "", used)
 
 
-def cargo_deny(t):
+CARGO_HOME = "mkdir /tmp/cargo && cp /cfg/config.toml /tmp/cargo/ && "
+
+
+def manifest_path(t):
+    return "/".join(filter(None, ["/t/src", t.cargo_dir, "Cargo.toml"]))
+
+
+def cargo_mounts(t):
     cfg = t.work / "cargo-home"
     cfg.mkdir(exist_ok=True)
     (cfg / "config.toml").write_text(t.vendor_config.replace('"/work/vendor"', '"/t/vendor"'))
-    manifest = "/".join(filter(None, ["/t/src", t.cargo_dir, "Cargo.toml"]))
-    p = container(["sh", "-c", 'mkdir /tmp/cargo && cp /cfg/config.toml /tmp/cargo/ && exec cargo-deny --offline --format json '
-                   '--manifest-path "$1" --config /rules/deny.toml check bans licenses sources', "sh", manifest],
-                  [*_mounts(t), (cfg, "/cfg", "ro")], check=False, env={"CARGO_HOME": "/tmp/cargo"})
+    return [*_mounts(t), (cfg, "/cfg", "ro")]
+
+
+def cargo_deny(t):
+    p = container(["sh", "-c", CARGO_HOME + 'exec cargo-deny --offline --format json '
+                   '--manifest-path "$1" --config /rules/deny.toml check bans licenses sources', "sh", manifest_path(t)],
+                  cargo_mounts(t), check=False, env={"CARGO_HOME": "/tmp/cargo"})
     lines = [json.loads(x) for x in p.stderr.splitlines() if x.startswith("{")]
     if not any(x["type"] == "summary" for x in lines):
         raise LabError(f"cargo-deny failed ({p.returncode}): {p.stderr.strip()[-400:]}")
@@ -128,13 +179,15 @@ def cargo_deny(t):
 
 
 def osv(t):
-    p = container(["osv-scanner", "scan", "source", "--format=json", "--offline-vulnerabilities", "--no-resolve", "-r", "/t/src"],
-                  _mounts(t), check=False, env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": "/db/osv"})
+    extra = [(t.work / "scan-lock", "/lock", "ro")] if t.cargo_dir is not None else []
+    p = container(["osv-scanner", "scan", "source", "--format=json", "--offline-vulnerabilities", "--no-resolve", "-r", "/t/src", *(["/lock"] if extra else [])],
+                  [*_mounts(t), *extra], check=False, env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": "/db/osv"})
     if "Error running" in p.stderr:
         raise LabError(f"osv-scanner: {p.stderr.strip()[-300:]}")
     if p.returncode == 128:  # no lockfiles or manifests to scan
         return
     j = _json(p, (0, 1), "osv-scanner")
+    used = shipped(t) if t.cargo_dir is not None else None
     for r in j.get("results") or []:
         for pkg in r["packages"]:
             for g in pkg.get("groups", []):
@@ -144,8 +197,8 @@ def osv(t):
                 n = pkg["package"]
                 informational = any("informational" in (a.get("database_specific") or {}) and a["database_specific"]["informational"]
                                     for a in vuln.get("affected", []))
-                yield Finding("osv-scanner", ids[0], "low" if informational else level_for(score),
-                              f"{n['name']} {n['version']}: {vuln.get('summary') or ids[0]}", ", ".join(ids[1:4]))
+                yield advisory("osv-scanner", ids[0], "low" if informational else level_for(score), n["name"], n["version"],
+                               vuln.get("summary") or ids[0], ", ".join(ids[1:4]), used if n["ecosystem"] == "crates.io" else None)
 
 
 def gitleaks(t):
@@ -173,14 +226,18 @@ def semgrep(t):
 
 def zizmor(t):
     p = container(["zizmor", "--offline", "--no-exit-codes", "--format=json-v1", "--no-config", "--collect=all", "/t/src"], _mounts(t), check=False)
+    groups = {}
     for x in _json(p, (0,), "zizmor"):
-        sev = x["determinations"]["severity"].lower()
         loc = next((l for l in x["locations"] if l["symbolic"].get("kind") == "Primary"), x["locations"][0])
         path = next(iter(loc["symbolic"]["key"].values()))
         path = (path.get("verbatim_path") or path.get("given_path") or "") if isinstance(path, dict) else str(path)
         # A repo's own CI cannot harm someone who only uses its code, so cap at medium.
-        level = {"high": "medium", "medium": "medium", "low": "low"}.get(sev, "info")
-        yield Finding("zizmor", x["ident"], level, x["desc"], f"{path.removeprefix('/t/src/')}:{loc['concrete']['location']['start_point']['row'] + 1}")
+        level = {"high": "medium", "medium": "medium", "low": "low"}.get(x["determinations"]["severity"].lower(), "info")
+        groups.setdefault((x["ident"], level, x["desc"]), []).append(
+            f"{path.removeprefix('/t/src/')}:{loc['concrete']['location']['start_point']['row'] + 1}")
+    for (ident, level, desc), where in groups.items():
+        more = f" and {len(where) - 3} more places" if len(where) > 3 else ""
+        yield Finding("zizmor", ident, level, f"GitHub workflow: {desc}", ", ".join(where[:3]) + more)
 
 
 def plan(t):
@@ -189,7 +246,8 @@ def plan(t):
         scanners += [cargo_audit, cargo_deny]
     if t.kind != "skill" or any(t.src.rglob("*lock*")) or any(t.src.rglob("requirements*.txt")):
         scanners.append(osv)
-    if any(t.src.glob(".github/workflows/*.y*ml")) or any(t.src.rglob("action.y*ml")):
+    # A published crate's workflows never run for the people who depend on it.
+    if t.kind != "crate" and (any(t.src.glob(".github/workflows/*.y*ml")) or any(t.src.rglob("action.y*ml"))):
         scanners.append(zizmor)
     return scanners
 
@@ -203,6 +261,12 @@ def scan(t):
         update_db(ecosystems)
     except OSError as e:
         errors.append(f"vulnerability data could not be updated: {e}")
+
+    if t.cargo_dir is not None:
+        try:
+            scan_lock(t)
+        except (LabError, OSError) as e:
+            errors.append(f"advisory scan is incomplete: {e}")
 
     def one(s):
         try:
@@ -219,4 +283,4 @@ def scan(t):
     # osv-scanner and cargo-audit overlap on RustSec advisories.
     known = {f.rule for f in findings if f.detector == "cargo-audit"}
     findings = [f for f in findings if not (f.detector == "osv-scanner" and (f.rule in known or known & set(f.where.split(", "))))]
-    return findings, errors, ran
+    return list(dict.fromkeys(findings)), errors, ran
