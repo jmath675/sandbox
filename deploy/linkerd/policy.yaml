@@ -1,0 +1,68 @@
+# Once a Server selects the port, nothing may connect unless an AuthorizationPolicy says so.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: agent-grpc
+spec:
+  podSelector:
+    matchLabels: {app: agent}
+  port: grpc
+  proxyProtocol: gRPC
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-callers
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: agent-grpc}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: gateway}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: gateway
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: gateway}
+---
+# Once a route is attached to a Server, only listed services exist. This is the agent's API.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: agent-api
+spec:
+  parentRefs:
+    - {group: policy.linkerd.io, kind: Server, name: agent-grpc}
+  rules:
+    - matches:
+        - method: {service: demo.v1.AgentService}
+---
+# Linkerd lets kubelet's HTTP probes through automatically, but not gRPC probes. Without this
+# the pods never become ready. Only the health check is open to callers without an identity.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: agent-health
+spec:
+  parentRefs:
+    - {group: policy.linkerd.io, kind: Server, name: agent-grpc}
+  rules:
+    - matches:
+        - method: {service: grpc.health.v1.Health, method: Check}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-health
+spec:
+  targetRef: {group: gateway.networking.k8s.io, kind: GRPCRoute, name: agent-health}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: NetworkAuthentication, name: anywhere}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: NetworkAuthentication
+metadata:
+  name: anywhere
+spec:
+  networks: [{cidr: 0.0.0.0/0}, {cidr: "::/0"}]

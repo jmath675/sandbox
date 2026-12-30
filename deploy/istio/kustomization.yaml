@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: demo
+resources: [../base, waypoint.yaml, policy.yaml]
+patches:
+  - target: {kind: Namespace, name: demo}
+    patch: |
+      - op: add
+        path: /metadata/labels
+        value: {istio.io/dataplane-mode: ambient}
+  - target: {kind: Service, name: agent}
+    patch: |
+      - op: add
+        path: /metadata/labels
+        value: {istio.io/use-waypoint: waypoint}

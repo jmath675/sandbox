@@ -1,0 +1,69 @@
+# Internet --HTTPS--> load balancer --HTTP inside the VPC--> gateway --mTLS--> agent
+# The load balancer is not in the mesh, so that middle hop is plaintext.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/certificate-arn: ${TLS_CERTIFICATE_ARN}
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  ingressClassName: alb
+  rules:
+    - host: ${HOST}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: gateway, port: {name: http}}}
+---
+# Everything in the namespace requires a mesh identity. This is the one exception: the load
+# balancer's subnets may reach the gateway's HTTP port. Meshed callers keep their access.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: gateway-http
+spec:
+  podSelector:
+    matchLabels: {app: gateway}
+  port: http
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: gateway-from-load-balancer
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: gateway-http}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: NetworkAuthentication, name: load-balancer}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: NetworkAuthentication
+metadata:
+  name: load-balancer
+spec:
+  networks: # one entry per public subnet
+    - cidr: ${LB_SUBNET_CIDR_A}
+    - cidr: ${LB_SUBNET_CIDR_B}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: gateway-from-mesh
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: gateway-http}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: any-mesh-identity}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: any-mesh-identity
+spec:
+  identities: ["*"]

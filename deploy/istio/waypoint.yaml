@@ -1,0 +1,11 @@
+# ztunnel balances connections, not requests, and one gRPC channel is one connection. The
+# waypoint (an Envoy proxy) balances each request and enforces per-method rules.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: waypoint
+  labels: {istio.io/waypoint-for: service}
+spec:
+  gatewayClassName: istio-waypoint
+  listeners:
+    - {name: mesh, port: 15008, protocol: HBONE}

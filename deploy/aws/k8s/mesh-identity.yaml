@@ -1,0 +1,24 @@
+# Linkerd's issuer certificate, signed by AWS Private CA and renewed automatically. The root key
+# never leaves AWS; only this 7-day intermediate exists in the cluster.
+apiVersion: awspca.cert-manager.io/v1beta1
+kind: AWSPCAClusterIssuer
+metadata:
+  name: mesh-root
+spec:
+  arn: ${MESH_CA_ARN}
+  region: ${AWS_REGION}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: linkerd-identity-issuer
+  namespace: linkerd
+spec:
+  secretName: linkerd-identity-issuer
+  isCA: true
+  commonName: identity.linkerd.cluster.local
+  duration: 168h
+  renewBefore: 72h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [cert sign, crl sign]
+  issuerRef: {group: awspca.cert-manager.io, kind: AWSPCAClusterIssuer, name: mesh-root}

@@ -1,0 +1,64 @@
+syntax = "proto3";
+package demo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// The "underlying agent". Chosen to cover the awkward parts of HTTP<->gRPC mapping.
+service AgentService {
+  // Path parameter + enum/bool in the query string.
+  rpc GetAgent(GetAgentRequest) returns (Agent) {
+    option (google.api.http) = { get: "/v1/agents/{agent_id}" };
+  }
+  // Nested + repeated query parameters.
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse) {
+    option (google.api.http) = { get: "/v1/agents/{agent_id}/tasks" };
+  }
+  // Path parameter, with the HTTP body mapped to a single sub-message.
+  rpc CreateTask(CreateTaskRequest) returns (Task) {
+    option (google.api.http) = { post: "/v1/agents/{agent_id}/tasks" body: "task" };
+  }
+  // Whole message as the body, custom verb in the path.
+  rpc RunTask(RunTaskRequest) returns (RunTaskResponse) {
+    option (google.api.http) = { post: "/v1/tasks:run" body: "*" };
+  }
+  // Server streaming.
+  rpc StreamEvents(StreamEventsRequest) returns (stream Event) {
+    option (google.api.http) = { get: "/v1/agents/{agent_id}/events" };
+  }
+  // Deliberately has no HTTP annotation.
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+enum View { VIEW_UNSPECIFIED = 0; VIEW_BASIC = 1; VIEW_FULL = 2; }
+enum TaskState { TASK_STATE_UNSPECIFIED = 0; TASK_STATE_PENDING = 1; TASK_STATE_DONE = 2; }
+
+message GetAgentRequest { string agent_id = 1; View view = 2; bool include_labels = 3; }
+message Agent {
+  string agent_id = 1;
+  string display_name = 2;
+  int64 total_runs = 3;                       // int64 is a JSON string in proto3 JSON
+  google.protobuf.Timestamp created_at = 4;   // RFC 3339 string
+  map<string, string> labels = 5;
+}
+
+message TaskFilter { TaskState state = 1; int64 min_priority = 2; }
+message ListTasksRequest { string agent_id = 1; int32 page_size = 2; repeated string tags = 3; TaskFilter filter = 4; }
+message ListTasksResponse { repeated Task tasks = 1; ListTasksRequest echo = 2; }
+
+message Task {
+  string task_id = 1;
+  string title = 2;
+  int32 priority = 3;
+  TaskState state = 4;
+  repeated string tags = 5;
+  bytes payload = 6;                          // base64
+  oneof target { string url = 7; int64 shard = 8; }
+}
+message CreateTaskRequest { string agent_id = 1; Task task = 2; bool dry_run = 3; }
+message RunTaskRequest { string task_id = 1; Task inline_task = 2; }
+message RunTaskResponse { Task task = 1; map<string, string> seen_metadata = 2; }
+message StreamEventsRequest { string agent_id = 1; int32 count = 2; int32 fail_after = 3; }
+message Event { int32 seq = 1; string text = 2; }
+message PingRequest { string message = 1; }
+message PingResponse { string message = 1; }

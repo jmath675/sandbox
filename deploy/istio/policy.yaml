@@ -1,0 +1,35 @@
+# Refuse plaintext to every pod in the namespace.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: strict
+spec:
+  mtls: {mode: STRICT}
+---
+# At the waypoint: only the gateway may call the agent, and only its own gRPC service.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-callers
+spec:
+  targetRefs:
+    - {group: "", kind: Service, name: agent}
+  action: ALLOW
+  rules:
+    - from:
+        - source: {principals: [cluster.local/ns/demo/sa/gateway]}
+      to:
+        - operation: {paths: ["/demo.v1.AgentService/*"]}
+---
+# At the pod: only the waypoint may connect. Without this, calling a pod IP skips the rule above.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: agent-only-via-waypoint
+spec:
+  selector:
+    matchLabels: {app: agent}
+  action: ALLOW
+  rules:
+    - from:
+        - source: {principals: [cluster.local/ns/demo/sa/waypoint]}
